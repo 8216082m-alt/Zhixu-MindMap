@@ -1,0 +1,6 @@
+/.sdk/
+/sdk.zip
+/*.exe
+/ZhixuTest-*/
+/selftest.*
+*.pdb
