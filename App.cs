@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using System.IO;
 using System.Drawing;
@@ -8,7 +8,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 [assembly:AssemblyTitle("枝序思维导图")]
 [assembly:AssemblyProduct("Zhixu MindMap")]
-[assembly:AssemblyVersion("1.0.0.0")]
+[assembly:AssemblyVersion("1.0.1.0")]
 class App {
  static string home,bin;
  static bool test;
@@ -16,7 +16,7 @@ class App {
   test=args.Length==1 && args[0]=="--self-test";
   try {
    home=Path.Combine(test?Environment.CurrentDirectory:Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),test?"ZhixuTest-"+Guid.NewGuid():"ZhixuMindMap");
-   bin=Path.Combine(home,"1.0.0");
+   bin=Path.Combine(home,"1.0.1");
    Directory.CreateDirectory(bin);
    var asm=Assembly.GetExecutingAssembly();
    foreach(string name in asm.GetManifestResourceNames()){
@@ -44,7 +44,12 @@ class App {
  }
  static void Run(){
   CoreWebView2Environment.SetLoaderDllFolderPath(bin);
-  var f=new Form{Text="枝序 · 思维导图",Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath),StartPosition=FormStartPosition.CenterScreen,Size=new Size(1300,850),MinimumSize=new Size(820,560)};
+  float ratio;
+  using(var graphics=Graphics.FromHwnd(IntPtr.Zero))ratio=graphics.DpiX/96f;
+  var area=Screen.PrimaryScreen.WorkingArea;
+  var f=new Form{Text="枝序 · 思维导图",Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath),StartPosition=FormStartPosition.CenterScreen,
+    MinimumSize=new Size(Math.Min(area.Width,(int)(820*ratio)),Math.Min(area.Height,(int)(560*ratio))),
+    Size=new Size(Math.Min(area.Width,(int)(1300*ratio)),Math.Min(area.Height,(int)(850*ratio)))};
   var view=new WebView2{Dock=DockStyle.Fill,AllowExternalDrop=true};
   f.Controls.Add(view);
   f.Shown+=async delegate {
@@ -80,7 +85,7 @@ class App {
      }catch(Exception ex){if(test)Fail(ex);else MessageBox.Show(ex.Message);}
     };
     if(test)web.NavigationCompleted+=async(o,e)=>{
-     try{var result=await web.ExecuteScriptAsync("(()=>{add(true);ed.value='Test';ed.onblur();return [items.length,sel.t,!!window.jspdf,!!window.JSZip]})()");
+     try{var result=await web.ExecuteScriptAsync("(()=>{add(true);ed.value='Test';ed.onblur();return [items.length,sel.t,!!window.jspdf,!!window.JSZip,devicePixelRatio,innerWidth,innerHeight,cv.width,cv.height]})()");
      File.WriteAllText("selftest.log",result);await web.ExecuteScriptAsync("output('PDF')");}catch(Exception err){Fail(err);}
     };
     web.Navigate(url);
@@ -95,5 +100,7 @@ static class Bytes {
   using(var m=new MemoryStream()){s.CopyTo(m);return System.Linq.Enumerable.SequenceEqual(bytes,m.ToArray());}
  }
 }
+
+
 
 

@@ -1,4 +1,4 @@
-param([string]$Sdk)
+﻿param([string]$Sdk)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 if (!$Sdk) {
@@ -10,7 +10,7 @@ if (!$Sdk) {
  }
 }
 $lib="$Sdk\lib\net462\Microsoft.Web.WebView2"
-$flags=@('/nologo','/target:winexe','/platform:x64','/optimize+','/win32icon:app.ico','/out:Zhixu.exe','/resource:index.html,index.html',"/resource:$Sdk\runtimes\win-x64\native\WebView2Loader.dll,WebView2Loader.dll")
+$flags=@('/nologo','/target:winexe','/platform:x64','/optimize+','/win32icon:app.ico','/win32manifest:app.manifest','/out:Zhixu.exe','/resource:index.html,index.html',"/resource:$Sdk\runtimes\win-x64\native\WebView2Loader.dll,WebView2Loader.dll")
 foreach($part in 'WinForms','Core'){
  $flags+="/reference:$lib.$part.dll"
  $flags+="/resource:$lib.$part.dll,Microsoft.Web.WebView2.$part.dll"
@@ -18,3 +18,4 @@ foreach($part in 'WinForms','Core'){
 Get-ChildItem licenses -File | ForEach-Object { $flags+="/resource:$($_.FullName),$($_.Name)" }
 & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" @flags App.cs
 if($LASTEXITCODE){throw 'Build failed'}
+
