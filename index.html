@@ -404,16 +404,40 @@ const palettes=['6358dc 188e85 e58b30 3881da d85783 8760ba','3475b9 2194a4 4869b
 let doc={root:sample(),theme:0,mode:0},key='zhixu.v1',past=[],future=[],items=[],scale=1,X=0,Y=0,W,H,box,drag,target,kind=''
 try{doc=JSON.parse(localStorage.getItem(key))||doc}catch{}
 let sel=doc.root
-function save(){try{localStorage.setItem(key,JSON.stringify(doc));$('#status').textContent='✓ 已存至本机'}catch{$('#status').textContent='请导出备份'}}
-function mark(){past.push(JSON.stringify(doc));if(past.length>70)past.shift();future=[]}
-function historyGo(a,b){if(!a.length)return;b.push(JSON.stringify(doc));doc=JSON.parse(a.pop());sel=doc.root;refresh(true)}
+let db,revision=0
+function failedSave(){ $('#status').textContent='未自动保存，请按 Ctrl + S';msg('本地存储空间不足或不可用，请保存 JSON 工程') }
+function save(){
+ let id=++revision
+ if(!db){try{localStorage.setItem(key,JSON.stringify(doc));$('#status').textContent='✓ 已存至本机'}catch{failedSave()}return}
+ try{
+ let tx=db.transaction('maps','readwrite');tx.objectStore('maps').put(doc,key)
+ tx.oncomplete=()=>{if(id===revision)$('#status').textContent='✓ 已存至本机'}
+ tx.onabort=()=>{if(id===revision)failedSave()}
+ }catch{failedSave()}
+}
+async function start(){
+ try{
+ let req=indexedDB.open('zhixu-images',1)
+ req.onupgradeneeded=()=>req.result.createObjectStore('maps')
+ db=await new Promise((resolve,reject)=>{req.onsuccess=()=>resolve(req.result);req.onerror=reject})
+ let get=db.transaction('maps').objectStore('maps').get(key)
+ let saved=await new Promise((resolve,reject)=>{get.onsuccess=()=>resolve(get.result);get.onerror=reject})
+ if(saved&&!revision){doc=saved;sel=doc.root}
+ }catch{db=null}
+ window.onresize=resize;resize();save()
+}
+function cloneTree(d){return {...d,root:copy(d.root)};function copy(n){return {...n,c:n.c.map(copy)}}}
+function mark(){past.push(cloneTree(doc));if(past.length>70)past.shift();future=[]}
+function historyGo(a,b){if(!a.length)return;b.push(cloneTree(doc));doc=a.pop();sel=doc.root;refresh(true)}
 function refresh(f=false){save();layout();if(f)fit();else{let n=items.find(x=>x.n===sel);if(n){let x=n.x*scale+X,y=n.y*scale+Y;if(x-n.w*scale/2<0||x+n.w*scale/2>W||y<110||y>H-75){X=W/2-n.x*scale;Y=H/2-n.y*scale}}draw()}if(kind==='list')show('list',true)}
 function layout(){
 items=[];let colors=palettes[doc.theme]
 function build(n,p,d,s,color){let size=d===0?24:d===1?17:15,font=(d<2?'bold ':'')+size+'px "Microsoft YaHei",sans-serif';ctx.font=font;let lines=[],l=''
 for(let a of n.t){if(a==='\n'||ctx.measureText(l+a).width>245){lines.push(l);l=''}if(a!=='\n')l+=a}lines.push(l)
 let w=Math.max(42,...lines.map(a=>ctx.measureText(a).width))+(d===0?58:d===1?42:24),h=lines.length*(size+7)+(d===0?34:d===1?24:12)
-let v={n,p,d,s,color:n.color||color,w,h,font,lines,size,x:0,y:0};items.push(v)
+let pw=0,ph=0
+if(n.photo){let q=n.photo,r=Math.min(q.size/q.w,.8*q.size/q.h);pw=q.w*r;ph=q.h*r;w=Math.max(w,pw+26);h+=ph+9;picture(q.src)}
+let v={pw,ph,n,p,d,s,color:n.color||color,w,h,font,lines,size,x:0,y:0};items.push(v)
 let mid=Math.ceil(n.c.length/2)
 v.k=n.fold?[]:n.c.map((a,i)=>build(a,v,d+1,d?s:doc.mode===1?1:doc.mode===2?-1:i<mid?-1:1,d?v.color:colors[i%6]))
 v.span=Math.max(h,v.k.reduce((t,a)=>t+a.span,0)+Math.max(0,v.k.length-1)*(d?13:42));return v}
@@ -423,6 +447,8 @@ for(let a of k){a.x=v.x+s*((v.w+a.w)/2+(v.d?43:79));a.y=y+a.span/2;y+=a.span+gap
 place(r,1);place(r,-1)
 let x=Math.min(...items.map(a=>a.x-a.w/2))-36,y=Math.min(...items.map(a=>a.y-a.h/2))-28
 box={x,y,w:Math.max(...items.map(a=>a.x+a.w/2))-x+36,h:Math.max(...items.map(a=>a.y+a.h/2))-y+28}
+photoTool.querySelector('span').textContent=photoTool.title=sel.photo?'管理图片':'插入图片'
+let active=new Set(items.map(a=>a.n.photo?.src));for(let k of images.keys())if(!active.has(k))images.delete(k)
 $('#title').textContent=doc.root.t;undo.disabled=!past.length;redo.disabled=!future.length;del.disabled=sel===doc.root;fold.disabled=!sel.c.length
 }
 function paint(g,live){
@@ -433,7 +459,11 @@ function rect(m){g.beginPath();g.roundRect(x-w/2-m,y-h/2-m,w+2*m,h+2*m,(d?10:17)
 rect(0);g.fillStyle=d?'white':color;g.fill()
 if(d===1){g.fillStyle=color+'20';g.fill()}if(d>1){g.strokeStyle=color+'55';g.lineWidth=1;g.stroke()}
 if(live&&(n===sel||a===target)){rect(4);g.strokeStyle=a===target?'#159879':color;g.lineWidth=1.6;g.stroke()}
-g.textAlign='center';g.textBaseline='middle';g.font=a.font;g.fillStyle=d===0?'white':d===1?color:'#283750';lines.forEach((l,i)=>g.fillText(l,x,y+1+(i-(lines.length-1)/2)*(size+7)))
+if(a.ph){
+ let im=picture(n.photo.src).im,top=y-h/2+(d===0?17:d===1?12:6)
+ if(im.complete&&im.naturalWidth){g.save();g.imageSmoothingQuality='high';g.drawImage(im,x-a.pw/2,top,a.pw,a.ph);g.restore()}
+}
+g.textAlign='center';g.textBaseline='middle';g.font=a.font;g.fillStyle=d===0?'white':d===1?color:'#283750';lines.forEach((l,i)=>g.fillText(l,x,y+1+(a.ph?(a.ph+9)/2:0)+(i-(lines.length-1)/2)*(size+7)))
 if(n.fold&&n.c.length){g.fillStyle=color;g.beginPath();g.arc(x+a.s*w/2,y,10,0,7);g.fill();g.fillStyle='white';g.font='bold 14px Arial';g.fillText('+',x+a.s*w/2,y)}
 }}
 function draw(){let r=devicePixelRatio;ctx.setTransform(r,0,0,r,0,0);ctx.clearRect(0,0,W,H);ctx.translate(X,Y);ctx.scale(scale,scale);paint(ctx,true);zoomLabel.textContent=Math.round(scale*100)+'%'}
@@ -455,7 +485,7 @@ cv.onpointermove=e=>{if(!drag){cv.style.cursor=hit(e)?'pointer':'grab';return}
 let dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(!drag.move){X=drag.X+dx;Y=drag.Y+dy}else if(Math.hypot(dx,dy)>7){target=hit(e);for(let p=target;p;p=p.p)if(p.n===sel)target=null;cv.style.cursor=target?'copy':'grabbing'}draw()}
 cv.onpointerup=()=>{if(drag&&target&&target.n!==drag.a.p.n){mark();let c=drag.a.p.n.c;c.splice(c.indexOf(sel),1);target.n.c.push(sel);target.n.fold=false;target=null;refresh()}target=drag=null;draw()}
 cv.onpointercancel=()=>{target=drag=null;draw()}
-cv.ondblclick=e=>{let a=hit(e);if(a){choose(a.n);edit()}}
+cv.ondblclick=e=>{let a=hit(e);if(a){choose(a.n);if(a.ph&&Math.abs((e.clientX-X)/scale-a.x)<a.pw/2&&(e.clientY-66-Y)/scale<a.y-a.h/2+a.ph+(a.d===0?17:a.d===1?12:6))viewPhoto(a.n.photo);else edit()}}
 cv.onwheel=e=>{e.preventDefault();ed.blur();zoom(Math.exp(-e.deltaY*.0015),e.clientX,e.clientY-66)}
 function closePanel(){kind='';panel.hidden=true}
 function show(k,force=false){if(kind===k&&!force)return closePanel();kind=k;panel.hidden=false;panel.replaceChildren();let h=document.createElement('h3');h.textContent=({style:'配色',layout:'布局',list:'导图大纲',out:'导出文件'})[k];panel.append(h)
@@ -469,17 +499,83 @@ function modal(t,body){dlg.replaceChildren();let h=document.createElement('h3');
 function replace(d){closePanel();mark();doc=d;sel=d.root;refresh(true);msg('已打开，可撤销返回上一张导图')}
 const head=(t,k,f)=>btn($('header'),t,k,f),tool=(t,k,f)=>btn($('nav'),t,k,f)
 head('新建','new',()=>{let o=modal('新建导图','当前画布将被替换，重要内容请先保存为工程。');o('空白导图',()=>{replace({root:N('中心主题'),theme:0,mode:0});edit()});o('复习计划示例',()=>replace({root:sample(),theme:0,mode:0}));o('取消')})
-head('导入','imp',()=>{let o=modal('导入文件','支持 XMind、FreeMind、OPML、枝序 JSON、Word (.docx)、PowerPoint (.pptx)、Markdown、TXT 和 CSV。\n\n也可以直接拖入画布。导入会替换当前导图，可撤销。仅提取文本和层级。');o('选择本机文件',()=>file.click()).className='primary';o('取消')})
+head('导入','imp',()=>{let o=modal('导入文件','支持 XMind、FreeMind、OPML、枝序 JSON、Word (.docx)、PowerPoint (.pptx)、Markdown、TXT 和 CSV。\n\n也可以直接拖入画布。导入会替换当前导图，可撤销。JSON 工程可还原节点图片，其他格式提取文本和层级。');o('选择本机文件',()=>file.click()).className='primary';o('取消')})
 head('保存工程','save',()=>output('JSON'));head('导出','exp',()=>show('out')).className='primary'
 $('#title').onclick=()=>{choose(doc.root);edit()}
 const undo=tool('撤销','undo',()=>historyGo(past,future)),redo=tool('重做','redo',()=>historyGo(future,past))
 function sep(){$('nav').append(document.createElement('i'))}sep()
-tool('子主题','child',()=>add(true));tool('同级','sib',()=>add(false));let fold=tool('折叠','fold',toggle),del=tool('删除','del',remove);sep();tool('布局','layout',()=>show('layout'));tool('样式','style',()=>show('style'))
+tool('子主题','child',()=>add(true));tool('同级','sib',()=>add(false));
+const images=new Map(),picker=document.createElement('input')
+picker.type='file';picker.accept='image/png,image/jpeg,image/webp,image/bmp,image/gif'
+function raster(file){return file&&(/^image\/(png|jpeg|webp|bmp|gif)$/i.test(file.type)||/\.(png|jpe?g|webp|bmp|gif)$/i.test(file.name))}
+function picture(src){
+ if(!images.has(src)){
+  let im=new Image();im.src=src
+  let ready=im.decode().then(()=>{draw();return true},()=>false)
+  images.set(src,{im,ready})
+ }
+ return images.get(src)
+}
+function checkPhoto(n){
+ let p=n.photo
+ if(!p)return
+ if(typeof p.src!=='string'||!/^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/]+=*$/.test(p.src)||![p.w,p.h].every(v=>Number.isInteger(v)&&v>0&&v<=2048))throw Error()
+ if(![120,200,320].includes(p.size))p.size=200
+}
+function changePhoto(node,photo){
+ let found=false;walk(doc.root,n=>{if(n===node)found=true})
+ if(!found)return msg('原节点已变动，请重新选中后插入')
+ mark();if(photo)node.photo=photo;else delete node.photo
+ closePanel();refresh()
+}
+async function insertPhoto(f,node=sel){
+ if(!f)return
+ if(!raster(f))return msg('请选择 PNG、JPG、WebP、BMP 或 GIF 图片')
+ if(f.size>32*1024*1024)return msg('单张图片请控制在 32 MB 内')
+ try{
+  let im=await createImageBitmap(f),c=document.createElement('canvas')
+  let r=Math.min(1,2048/Math.max(im.width,im.height))
+  c.width=Math.max(1,Math.round(im.width*r));c.height=Math.max(1,Math.round(im.height*r))
+  let g=c.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(im,0,0,c.width,c.height);im.close()
+  let src=c.toDataURL('image/webp',.94)
+  if(!await picture(src).ready)throw Error()
+  changePhoto(node,{src,w:c.width,h:c.height,size:node.photo?.size||200})
+ }catch{msg('无法读取图片，请换一张或转成 PNG 后重试')}
+}
+function pickPhoto(){let node=sel;picker.value='';picker.onchange=()=>insertPhoto(picker.files[0],node);picker.click()}
+function photoMenu(){
+ let p=sel.photo;if(!p)return pickPhoto()
+ let option=modal('节点图片','')
+ let preview=document.createElement('img');preview.src=p.src;preview.style='max-width:100%;max-height:44vh;display:block;margin:auto;cursor:zoom-in'
+ preview.onclick=()=>{dlg.close();viewPhoto(p)}
+ dlg.append(preview)
+ let sizes=document.createElement('div');sizes.style='display:flex;gap:8px;margin:12px 0';dlg.append(sizes)
+ for(let [label,size] of [['小图',120],['中图',200],['大图',320]]){
+  let b=btn(sizes,label,null,()=>{dlg.close();if(p.size!==size)changePhoto(sel,{...p,size})})
+  if(p.size===size)b.className='on'
+ }
+ let actions=document.createElement('div');actions.style='display:flex;gap:4px;flex-wrap:wrap'
+ actions.append(option('替换图片',pickPhoto),option('移除图片',()=>changePhoto(sel,null)),option('关闭'));dlg.append(actions)
+}
+function viewPhoto(p){
+ modal('查看图片','');dlg.style.width='fit-content';dlg.onclose=()=>{dlg.style.width='';dlg.onclose=null}
+ let img=document.createElement('img');img.src=p.src;img.style='max-width:88vw;max-height:72vh;display:block;cursor:zoom-out';img.onclick=()=>dlg.close();dlg.append(img);btn(dlg,'关闭',null,()=>dlg.close())
+}
+window.addEventListener('paste',e=>{
+ if(dlg.open||e.target.matches?.('input'))return
+ let f=Array.from(e.clipboardData.files).find(raster)
+ if(f){e.preventDefault();ed.blur();insertPhoto(f)}
+})
+paths.photo='M3 4h18v16H3zM3 16l5-5 4 4 3-3 6 6M15 8a1 1 0 1 0 2 0 1 1 0 0 0-2 0'
+const photoTool=tool('插入图片','photo',photoMenu)
+
+
+let fold=tool('折叠','fold',toggle),del=tool('删除','del',remove);sep();tool('布局','layout',()=>show('layout'));tool('样式','style',()=>show('style'))
 let [left,right]=document.querySelectorAll('.bar')
-btn(left,'大纲','list',()=>show('list')).append('大纲');btn(left,'帮助','help',()=>modal('快速上手','双击节点或按 F2 编辑，Shift + Enter 换行。\nTab 添加子主题，Enter 添加同级。\nDelete 删除分支，空格折叠或展开。\n把节点拖到目标主题上，可移动整个分支。\n拖动空白处平移，滚轮缩放。\nCtrl + Z 撤销，Ctrl + Y 重做，Ctrl + S 保存工程。\n\n浏览器仅自动保留最近一张导图。跨设备或长期保存请下载 JSON 工程。\n\n组件 · JSZip / jsPDF')('知道了'))
+btn(left,'大纲','list',()=>show('list')).append('大纲');btn(left,'帮助','help',()=>modal('快速上手','选中节点后点插入图片，或按 Ctrl + V 粘贴截图。双击图片放大，点管理图片可改大小、替换或移除。\n双击节点文字或按 F2 编辑，Shift + Enter 换行。\nTab 添加子主题，Enter 添加同级。\nDelete 删除分支，空格折叠或展开。\n把节点拖到目标主题上，可移动整个分支。\n拖动空白处平移，滚轮缩放。\nCtrl + Z 撤销，Ctrl + Y 重做，Ctrl + S 保存工程。\n\n浏览器仅自动保留最近一张导图。跨设备或长期保存请下载 JSON 工程。\n\n组件 · JSZip / jsPDF')('知道了'))
 btn(right,'缩小','minus',()=>zoom(.84));let zoomLabel=btn(right,'100%',null,()=>zoom(1/scale));btn(right,'放大','new',()=>zoom(1/.84));btn(right,'适应窗口','fit',fit)
 window.onkeydown=e=>{if(dlg.open||e.isComposing||/INPUT|TEXTAREA/.test(e.target.tagName))return;let f=e.ctrlKey||e.metaKey?({z:e.shiftKey?redo.onclick:undo.onclick,y:redo.onclick,s:()=>output('JSON'),o:()=>file.click()})[e.key.toLowerCase()]:({Enter:()=>add(false),Tab:()=>add(true),Delete:remove,Backspace:remove,F2:()=>edit(),' ':toggle,Escape:closePanel})[e.key];if(f){e.preventDefault();f()}}
-function output(type){let name=doc.root.t.replace(/[\\/:*?"<>|]/g,'_').slice(0,60),send=(data,ext)=>{if(window.chrome?.webview){let reader=new FileReader();reader.onload=()=>chrome.webview.postMessage(ext+'|'+name+'|'+reader.result.split(',')[1]);reader.readAsDataURL(new Blob([data]));return}let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download=name+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
+async function output(type){if(['PNG','PDF'].includes(type)&&images.size){if(!(await Promise.all([...images.values()].map(v=>v.ready))).every(Boolean))return msg('部分图片无法读取，请替换后导出')}let name=doc.root.t.replace(/[\\/:*?"<>|]/g,'_').slice(0,60),send=(data,ext)=>{if(window.chrome?.webview){let reader=new FileReader();reader.onload=()=>chrome.webview.postMessage(ext+'|'+name+'|'+reader.result.split(',')[1]);reader.readAsDataURL(new Blob([data]));return}let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download=name+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
 if(type==='JSON')return send(JSON.stringify(doc,null,2),'json')
 if(type==='Markdown'){let s='';walk(doc.root,(n,d)=>s+=(d?'  '.repeat(d-1)+'- ':'# ')+n.t.replaceAll('\n',' ')+'\n');return send(s,'md')}
 if(type==='FreeMind'){let xml=n=>'<node TEXT="'+n.t.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('\n','&#10;')+'">'+n.c.map(xml).join('')+'</node>';return send('<map version="1.0.1">'+xml(doc.root)+'</map>','mm')}
@@ -506,11 +602,11 @@ else if(ext==='mm'||ext==='opml'){let mm=ext==='mm',tag=mm?'node':'outline',conv
 else if(ext==='csv'){for(let row of s.split(/\r?\n/)){let n=root;for(let t of row.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(v=>v.trim().replace(/^"|"$/g,'').replaceAll('""','"')).filter(Boolean)){let a=n.c.find(a=>a.t===t);if(!a){a=N(t);n.c.push(a)}n=a}}if(root.c.length===1)root=root.c[0]}
 else if(['md','txt'].includes(ext))outline(s.split(/\r?\n/).map(t=>{let a=t.match(/^(#+)\s+(.*)/);return a?[a[1].length,a[2]]:[10+t.match(/^\s*/)[0].replaceAll('\t','  ').length,t.trim().replace(/^([-*+]|\d+\.)\s+/,'')]}))
 else throw Error()}
-let count=0;walk(root,(n,l)=>{if(typeof n.t!=='string'||!Array.isArray(n.c)||l>100||++count>5000||n.t.length>10000)throw Error();if(!/^#[0-9a-f]{6}$/i.test(n.color))delete n.color})
+let count=0;walk(root,(n,l)=>{if(typeof n.t!=='string'||!Array.isArray(n.c)||l>100||++count>5000||n.t.length>10000)throw Error();if(!/^#[0-9a-f]{6}$/i.test(n.color))delete n.color;checkPhoto(n)})
 if(count===1&&root.t===name&&ext!=='json')throw Error()
-replace({root,mode,theme});msg('已导入 '+count+' 个主题，可用 Ctrl + Z 撤销')
+let pics=[];walk(root,n=>{if(n.photo)pics.push(n.photo.src)});for(let src of new Set(pics)){let i=new Image();i.src=src;await i.decode()}replace({root,mode,theme});msg('已导入 '+count+' 个主题，可用 Ctrl + Z 撤销')
 }catch(e){msg('无法导入，请检查格式、加密状态或文件大小（最多 5000 个主题）')}}
 file.onchange=()=>{importFile(file.files[0]);file.value=''}
-window.ondragover=e=>e.preventDefault();window.ondrop=e=>{e.preventDefault();importFile(e.dataTransfer.files[0])}
-window.onresize=resize;resize();save()
+window.ondragover=e=>e.preventDefault();window.ondrop=e=>{e.preventDefault();if(dlg.open)return;let f=e.dataTransfer.files[0];ed.blur();if(raster(f)){let a=hit(e);if(a)choose(a.n);insertPhoto(f)}else importFile(f)}
+window.readyMap=start()
 </script></html>

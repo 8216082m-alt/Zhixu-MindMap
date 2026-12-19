@@ -1,14 +1,16 @@
-﻿# 枝序 · Zhixu MindMap
+# 枝序 · Zhixu MindMap
 
 一款简体中文离线思维导图编辑器。适合整理课程笔记、拆分项目任务和梳理阅读大纲。
 
-![期末复习计划示例](preview.png)
+选中节点后按 **Ctrl + V** 粘贴截图，双击图片放大查看。
+
+![节点插图示例](preview.png)
 
 ## 打开软件
 
-在仓库的 Releases 中下载 Zhixu.exe，双击即可运行。支持 Windows 10 / 11 x64，需要 .NET Framework 4.6.2 或更高版本及 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。此版本未进行代码签名。首次启动会将内置组件释放到 %LOCALAPPDATA%\ZhixuMindMap，浏览器配置也保存在此处。
+从 [最新发布页](https://github.com/8216082m-alt/Zhixu-MindMap/releases/latest) 下载 .exe 文件，双击即可运行。支持 Windows 10 / 11 x64，需要 .NET Framework 4.6.2 或更高版本及 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。此版本未进行代码签名。首次启动会将内置组件释放到 %LOCALAPPDATA%\ZhixuMindMap，浏览器配置也保存在此处。
 
-也可以直接下载并用浏览器打开 index.html，无需联网。网页和桌面版分别保存最近一张导图。切换设备或版本前请先保存 JSON 工程。
+也可以下载发布页的 .html 文件，用浏览器打开，无需联网。网页和桌面版分别保存最近一张导图。切换设备或版本前请先保存 JSON 工程。
 
 ## 三步上手
 
@@ -29,3 +31,10 @@ Windows x64 上打开 PowerShell，在仓库根目录运行 ` .\build.ps1 `。�
 ## 第三方组件
 
 JSZip、jsPDF、Microsoft WebView2 SDK 的许可及声明见 licenses 文件夹及 index.html 内嵌声明。
+
+## v1.1.0 节点插图
+
+选中主题后点「插入图片」，或按 Ctrl + V 粘贴截图，也可拖入图片文件。每个节点可放一张图。双击图片放大查看，双击文字编辑标题。「管理图片」可切换大小、替换或移除。支持 PNG、JPEG、WebP、BMP、GIF，动态图保留静态帧。单个文件最大 32 MB，保存时转换为 WebP，长边最多 2048 像素。
+
+JSON 工程内嵌图片，PNG 和 PDF 输出可见节点的图片。Markdown 和 FreeMind 导出只保留文字层级。请用新版打开含图工程，升级前先在旧版中另存 JSON。
+

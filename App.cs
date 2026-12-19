@@ -8,7 +8,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 [assembly:AssemblyTitle("枝序思维导图")]
 [assembly:AssemblyProduct("Zhixu MindMap")]
-[assembly:AssemblyVersion("1.0.1.0")]
+[assembly:AssemblyVersion("1.1.0.0")]
 class App {
  static string home,bin;
  static bool test;
@@ -16,7 +16,7 @@ class App {
   test=args.Length==1 && args[0]=="--self-test";
   try {
    home=Path.Combine(test?Environment.CurrentDirectory:Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),test?"ZhixuTest-"+Guid.NewGuid():"ZhixuMindMap");
-   bin=Path.Combine(home,"1.0.1");
+   bin=Path.Combine(home,"1.1.0");
    Directory.CreateDirectory(bin);
    var asm=Assembly.GetExecutingAssembly();
    foreach(string name in asm.GetManifestResourceNames()){
@@ -85,8 +85,8 @@ class App {
      }catch(Exception ex){if(test)Fail(ex);else MessageBox.Show(ex.Message);}
     };
     if(test)web.NavigationCompleted+=async(o,e)=>{
-     try{var result=await web.ExecuteScriptAsync("(()=>{add(true);ed.value='Test';ed.onblur();return [items.length,sel.t,!!window.jspdf,!!window.JSZip,devicePixelRatio,innerWidth,innerHeight,cv.width,cv.height]})()");
-     File.WriteAllText("selftest.log",result);await web.ExecuteScriptAsync("output('PDF')");}catch(Exception err){Fail(err);}
+     try{var result=await web.ExecuteScriptAsync("(async()=>{await window.readyMap;add(true);ed.value='Test';ed.onblur();let c=document.createElement('canvas');c.width=120;c.height=80;let g=c.getContext('2d');g.fillStyle='red';g.fillRect(0,0,120,80);await insertPhoto(new File([await new Promise(r=>c.toBlob(r))],'test.png',{type:'image/png'}));if(sel.photo)output('PDF');return [items.length,sel.t,!!window.jspdf,!!window.JSZip,devicePixelRatio,innerWidth,innerHeight,cv.width,cv.height]})()");
+     File.WriteAllText("selftest.log",result);}catch(Exception err){Fail(err);}
     };
     web.Navigate(url);
    }catch(Exception e){Fail(e);}
